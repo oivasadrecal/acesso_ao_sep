@@ -1134,6 +1134,46 @@ body {
     background-color: #f8fafc;
 }
 
+/* BADGE DE STATUS DO FIREBASE */
+.firebase-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.firebase-status-badge.status-connecting {
+    background-color: #fef3c7;
+    color: #92400e;
+    border-color: #fde68a;
+}
+
+.firebase-status-badge.status-online,
+.firebase-status-badge.status-saved {
+    background-color: #dcfce7;
+    color: #166534;
+    border-color: #86efac;
+}
+
+.firebase-status-badge.status-saving {
+    background-color: #dbeafe;
+    color: #1e40af;
+    border-color: #93c5fd;
+}
+
+.firebase-status-badge.status-offline,
+.firebase-status-badge.status-error {
+    background-color: #fee2e2;
+    color: #991b1b;
+    border-color: #fca5a5;
+}
+
 /* MODOS DE EXIBIÇÃO DE IMPRESSÃO (POCKET, POCKET 7x5, PVC LADO A LADO 10x6 e 7,5x5) */
 [data-print-mode="pvc"] .fold-line-divider,
 [data-print-mode="pvc-75x5"] .fold-line-divider {
@@ -1669,5 +1709,9 @@ body {
 
     [data-print-mode="pocket-7x5"] .fold-line-divider {
         width: 7cm !important;
+    }
+
+    .firebase-status-badge {
+        display: none !important;
     }
 }

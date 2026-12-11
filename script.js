@@ -84,6 +84,100 @@ const legacyExampleMatriculas = new Set([
 
 const DEFAULT_GSHEETS_URL = "https://docs.google.com/spreadsheets/d/1x8xvtmJ2wkDjHQW7xx1XUl1beWvJGkM0tFfEIpshxBE/edit?gid=1817662594#gid=1817662594";
 
+// Estado da sincronização com Firebase Firestore
+let firebaseConnected = false;
+let firebaseInitialSnapshotReceived = false;
+let firebaseAutoSaveTimer = null;
+let firebaseClearedByUser = false;
+
+function isFirebaseAvailable() {
+    return !!(window.FirebaseSEP && window.FirebaseSEP.isReady);
+}
+
+function updateFirebaseStatus(state, message) {
+    const badges = document.querySelectorAll("#firebase-status-badge, .firebase-status-badge");
+    badges.forEach(badge => {
+        badge.textContent = message;
+        badge.className = `firebase-status-badge status-${state}`;
+    });
+
+    const indicator = document.getElementById("status-indicator");
+    if (indicator) {
+        if (state === "saving") {
+            indicator.textContent = "☁️ Salvando no Firebase...";
+            indicator.className = "status-indicator pending";
+        } else if (state === "saved") {
+            indicator.textContent = "✅ Salvo no Firebase";
+            indicator.className = "status-indicator validated";
+        }
+    }
+}
+
+function normalizeCollaboratorRecord(item) {
+    const rawVal33 = item.nr33Validade && item.nr33Validade !== "---" ? normalizeDateInput(item.nr33Validade) : "";
+    const normAut = normalizeSimNao(item.nr33Autorizacao, rawVal33 ? "SIM" : "NÃO");
+    const normVal = normAut === "SIM" ? rawVal33 : "";
+    return {
+        ...item,
+        matricula: String(item.matricula || "").trim(),
+        nome: String(item.nome || "---").trim(),
+        funcao: String(item.funcao || defaultData.funcao).trim(),
+        unidade: String(item.unidade || defaultData.unidade).trim(),
+        dataEmissao: normalizeDateInput(item.dataEmissao),
+        validadeCartao: normalizeDateInput(item.validadeCartao),
+        autorizadoOperar: normalizeAutorizadoOperar(item.autorizadoOperar || "CESTO AÉREO"),
+        nr33Autorizacao: normAut,
+        nr33Vigia: normalizeSimNao(item.nr33Vigia, "NÃO"),
+        nr33Supervisor: normalizeSimNao(item.nr33Supervisor, "NÃO"),
+        nr33Validade: normVal,
+        nr35Autorizado: normalizeSimNao(item.nr35Autorizado, item.nr35Validade ? "SIM" : "NÃO"),
+        nr35Validade: item.nr35Validade === "---" ? "" : normalizeDateInput(item.nr35Validade),
+        nr10Matrix: item.nr10Matrix || parseNR10SummaryToMatrix(item.nr10Summary || "")
+    };
+}
+
+function sortHistoryRecords(records) {
+    // A tabela faz .reverse() na renderização:
+    // - Editados manualmente ficam no final (ordenados por updatedAt) -> aparecem no topo da tabela
+    // - Demais ficam em ordem Z->A -> aparecem em ordem A->Z na tabela
+    return records.slice().sort((a, b) => {
+        const aEdited = a.editedManually ? 1 : 0;
+        const bEdited = b.editedManually ? 1 : 0;
+        if (aEdited !== bEdited) return aEdited - bEdited;
+        if (aEdited === 1 && bEdited === 1) {
+            return (a.updatedAt || 0) - (b.updatedAt || 0);
+        }
+        return String(b.nome || "").localeCompare(String(a.nome || ""), "pt-BR");
+    });
+}
+
+function queueFirebaseCollaboratorSave(record, immediate = false) {
+    if (!isFirebaseAvailable() || !record || !record.matricula || record.matricula === "---") return;
+
+    const executeSave = async () => {
+        try {
+            updateFirebaseStatus("saving", "☁️ Salvando no Firebase...");
+            await window.FirebaseSEP.saveCollaborator(record);
+            updateFirebaseStatus("saved", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+        } catch (err) {
+            console.error("Erro ao salvar colaborador no Firebase:", err);
+            updateFirebaseStatus("error", "⚠️ Erro ao salvar no Firebase (salvo localmente)");
+        }
+    };
+
+    if (firebaseAutoSaveTimer) {
+        clearTimeout(firebaseAutoSaveTimer);
+        firebaseAutoSaveTimer = null;
+    }
+
+    if (immediate) {
+        executeSave();
+    } else {
+        updateFirebaseStatus("saving", "☁️ Salvando no Firebase...");
+        firebaseAutoSaveTimer = setTimeout(executeSave, 500);
+    }
+}
+
 function normalizeSimNao(val, fallback = "NÃO") {
     const s = String(val || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
     if (s === "SIM" || s === "S") return "SIM";
@@ -353,12 +447,22 @@ function renderExcelHistoryTable() {
     });
 
     tbody.querySelectorAll(".btn-row-delete").forEach(btn => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
             const matr = btn.getAttribute("data-matr");
-            if (confirm(`Deseja remover a matrícula ${matr} do banco de dados?`)) {
+            if (confirm(`Deseja remover a matrícula ${matr} do banco de dados (incluindo Firebase)?`)) {
                 excelHistory = excelHistory.filter(item => String(item.matricula) !== String(matr));
                 removeLocalModification(matr);
                 saveExcelHistory();
+                if (isFirebaseAvailable()) {
+                    try {
+                        updateFirebaseStatus("saving", "☁️ Removendo do Firebase...");
+                        await window.FirebaseSEP.deleteCollaborator(matr);
+                        updateFirebaseStatus("online", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+                    } catch (err) {
+                        console.error("Erro ao excluir do Firebase:", err);
+                        updateFirebaseStatus("error", "⚠️ Erro ao remover do Firebase");
+                    }
+                }
             }
         });
     });
@@ -615,39 +719,51 @@ function parseCSVText(csvText) {
     return parseRowsToRecords(rows);
 }
 
-// Mesclar registros importados no histórico atual
-function mergeImportedRecords(newRecords) {
+// Mesclar registros importados no histórico atual (e opcionalmente enviar para o Firebase)
+async function mergeImportedRecords(newRecords, options = {}) {
     if (!Array.isArray(newRecords) || newRecords.length === 0) return 0;
+    const { pushToFirebase = true, preserveManualEdits = true } = options;
     const localMods = getLocalModifications();
+    const toUpload = [];
     let count = 0;
+
     newRecords.forEach(rec => {
         const matrKey = String(rec.matricula).trim();
-        let finalRec = { ...rec };
+        const existingIdx = excelHistory.findIndex(item => String(item.matricula).trim() === matrKey);
+        const existingRec = existingIdx !== -1 ? excelHistory[existingIdx] : null;
 
-        // Se houver modificação local salva pelo administrador, preservá-la
-        if (localMods[matrKey]) {
-            finalRec = {
-                ...finalRec,
-                ...localMods[matrKey]
-            };
+        let finalRec = normalizeCollaboratorRecord({ ...rec });
+
+        // Preservar registros que já foram editados manualmente (no Firebase ou localmente)
+        if (preserveManualEdits && existingRec && existingRec.editedManually) {
+            finalRec = normalizeCollaboratorRecord({ ...finalRec, ...existingRec, editedManually: true });
+        } else if (preserveManualEdits && localMods[matrKey]) {
+            finalRec = normalizeCollaboratorRecord({ ...finalRec, ...localMods[matrKey], editedManually: true });
         }
 
-        const rawVal33 = finalRec.nr33Validade && finalRec.nr33Validade !== "---" ? normalizeDateInput(finalRec.nr33Validade) : "";
-        finalRec.nr33Autorizacao = normalizeSimNao(finalRec.nr33Autorizacao, rawVal33 ? "SIM" : "NÃO");
-        finalRec.nr33Validade = finalRec.nr33Autorizacao === "SIM" ? rawVal33 : "";
-        finalRec.dataEmissao = normalizeDateInput(finalRec.dataEmissao);
-        finalRec.validadeCartao = normalizeDateInput(finalRec.validadeCartao);
-        finalRec.nr35Validade = finalRec.nr35Validade === "---" ? "" : normalizeDateInput(finalRec.nr35Validade);
-
-        const idx = excelHistory.findIndex(item => String(item.matricula).trim() === matrKey);
-        if (idx !== -1) {
-            excelHistory[idx] = finalRec;
+        if (existingIdx !== -1) {
+            excelHistory[existingIdx] = finalRec;
         } else {
             excelHistory.push(finalRec);
         }
+        toUpload.push(finalRec);
         count++;
     });
+
+    excelHistory = sortHistoryRecords(excelHistory);
     saveExcelHistory();
+
+    if (pushToFirebase && isFirebaseAvailable() && toUpload.length > 0) {
+        try {
+            updateFirebaseStatus("saving", `☁️ Enviando ${toUpload.length} registro(s) ao Firebase...`);
+            await window.FirebaseSEP.saveManyCollaborators(toUpload);
+            await window.FirebaseSEP.saveConfig({ seeded: true });
+            updateFirebaseStatus("online", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+        } catch (err) {
+            console.error("Erro ao enviar registros importados para o Firebase:", err);
+            updateFirebaseStatus("error", "⚠️ Salvo localmente (erro ao enviar ao Firebase)");
+        }
+    }
 
     // Se houver um colaborador carregado no formulário, manter sincronizado com as alterações locais salvas
     const activeMatr = String(currentData.matricula || "").trim();
@@ -703,16 +819,20 @@ async function syncFromGoogleSheets(rawUrl, silent = false) {
 
     try {
         localStorage.setItem("sep_gsheets_url", rawUrl.trim());
+        if (isFirebaseAvailable()) {
+            window.FirebaseSEP.saveConfig({ gsheetsUrl: rawUrl.trim() }).catch(() => {});
+        }
         const response = await fetch(csvUrl, { cache: "no-store" });
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         }
         const csvText = await response.text();
         const records = parseCSVText(csvText);
-        const count = mergeImportedRecords(records);
+        const count = await mergeImportedRecords(records, { pushToFirebase: true, preserveManualEdits: true });
         if (!silent) {
             if (count > 0) {
-                alert(`✅ Sincronizado com sucesso! ${count} colaborador(es) carregado(s) do Google Sheets.`);
+                const msgExtra = isFirebaseAvailable() ? " e sincronizado(s) com o Firebase!" : ".";
+                alert(`✅ Sincronizado com sucesso! ${count} colaborador(es) carregado(s) do Google Sheets${msgExtra}`);
             } else {
                 alert("⚠️ A planilha foi acessada, mas nenhuma linha com Matrícula e Nome foi encontrada.");
             }
@@ -727,13 +847,16 @@ async function syncFromGoogleSheets(rawUrl, silent = false) {
     }
 }
 
-// Carregar automaticamente CSV do repositório (GitHub Pages) e Google Sheets salvo
-async function loadExternalSpreadsheetsOnInit() {
+// Carregar CSV inicial / Google Sheets apenas como fallback offline ou carga inicial quando o Firebase ainda está vazio
+async function loadExternalSpreadsheetsOnInit(options = {}) {
+    const { pushToFirebase = false } = options;
     const gsheetsInput = document.getElementById("input-gsheets-url");
     const savedGSheetsUrl = localStorage.getItem("sep_gsheets_url") || DEFAULT_GSHEETS_URL;
     if (gsheetsInput && savedGSheetsUrl) {
         gsheetsInput.value = savedGSheetsUrl;
     }
+
+    let loadedAny = false;
 
     // 1. Tentar carregar doc_acesso_a_rede/controle_acesso_rede.csv do próprio site (GitHub Pages / Servidor Local)
     try {
@@ -742,17 +865,102 @@ async function loadExternalSpreadsheetsOnInit() {
             const text = await res.text();
             const records = parseCSVText(text);
             if (records.length > 0) {
-                mergeImportedRecords(records);
+                await mergeImportedRecords(records, { pushToFirebase, preserveManualEdits: true });
+                loadedAny = true;
             }
         }
     } catch (e) {
         // Ignorado quando aberto via file:// local sem servidor HTTP
     }
 
-    // 2. Se houver URL do Google Sheets configurada, sincronizar silenciosamente
-    if (savedGSheetsUrl) {
-        await syncFromGoogleSheets(savedGSheetsUrl, true);
+    // 2. Se não carregou do CSV local ou se houver URL do Google Sheets, tentar sincronizar silenciosamente
+    if (!loadedAny && savedGSheetsUrl) {
+        const count = await syncFromGoogleSheets(savedGSheetsUrl, true);
+        if (count > 0) loadedAny = true;
     }
+
+    return loadedAny;
+}
+
+// Iniciar sincronização em tempo real com Firebase Cloud Firestore
+async function initFirebaseSync() {
+    const gsheetsInput = document.getElementById("input-gsheets-url");
+    const savedGSheetsUrl = localStorage.getItem("sep_gsheets_url") || DEFAULT_GSHEETS_URL;
+    if (gsheetsInput && savedGSheetsUrl) {
+        gsheetsInput.value = savedGSheetsUrl;
+    }
+
+    if (!isFirebaseAvailable()) {
+        updateFirebaseStatus("offline", "⚠️ Modo Offline (cache local)");
+        await loadExternalSpreadsheetsOnInit({ pushToFirebase: false });
+        return;
+    }
+
+    updateFirebaseStatus("connecting", "⏳ Conectando ao Firebase...");
+
+    // Carregar configurações salvas na nuvem (como link do Google Sheets e flag de carga inicial)
+    let cloudConfig = null;
+    try {
+        cloudConfig = await window.FirebaseSEP.loadConfig();
+        if (cloudConfig && cloudConfig.gsheetsUrl) {
+            localStorage.setItem("sep_gsheets_url", cloudConfig.gsheetsUrl);
+            if (gsheetsInput) gsheetsInput.value = cloudConfig.gsheetsUrl;
+        }
+    } catch (err) {
+        console.warn("Aviso ao carregar configurações do Firebase:", err);
+    }
+
+    window.FirebaseSEP.subscribeCollaborators(
+        async (cloudRecords) => {
+            firebaseConnected = true;
+            const isFirstLoad = !firebaseInitialSnapshotReceived;
+            firebaseInitialSnapshotReceived = true;
+
+            if (cloudRecords.length > 0) {
+                excelHistory = sortHistoryRecords(cloudRecords.map(normalizeCollaboratorRecord));
+                saveExcelHistory();
+                updateFirebaseStatus("online", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+            } else {
+                // Firestore está vazio: na primeira vez (antes de qualquer carga inicial), popular automaticamente
+                const alreadySeeded = !!(cloudConfig && cloudConfig.seeded);
+                if (isFirstLoad && !alreadySeeded && !firebaseClearedByUser) {
+                    if (excelHistory.length > 0) {
+                        updateFirebaseStatus("saving", `☁️ Migrando ${excelHistory.length} colaborador(es) para o Firebase...`);
+                        try {
+                            await window.FirebaseSEP.saveManyCollaborators(excelHistory.map(normalizeCollaboratorRecord));
+                            await window.FirebaseSEP.saveConfig({ seeded: true, gsheetsUrl: savedGSheetsUrl });
+                            updateFirebaseStatus("online", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+                        } catch (err) {
+                            console.error("Erro na migração inicial para o Firebase:", err);
+                            updateFirebaseStatus("error", "⚠️ Erro ao migrar para o Firebase");
+                        }
+                    } else {
+                        updateFirebaseStatus("saving", "☁️ Importando planilha inicial para o Firebase...");
+                        const loaded = await loadExternalSpreadsheetsOnInit({ pushToFirebase: true });
+                        if (!loaded) {
+                            updateFirebaseStatus("online", "☁️ Firebase Online (0 colaboradores)");
+                        }
+                    }
+                } else {
+                    excelHistory = [];
+                    saveExcelHistory();
+                    updateFirebaseStatus("online", "☁️ Firebase Online (0 colaboradores)");
+                }
+            }
+        },
+        (err) => {
+            firebaseConnected = false;
+            if (err && err.code === "permission-denied") {
+                updateFirebaseStatus("error", "🔒 Permissão negada no Firestore (verifique Regras)");
+            } else {
+                updateFirebaseStatus("offline", "⚠️ Firebase offline (usando cache local)");
+            }
+            if (!firebaseInitialSnapshotReceived) {
+                firebaseInitialSnapshotReceived = true;
+                loadExternalSpreadsheetsOnInit({ pushToFirebase: false });
+            }
+        }
+    );
 }
 
 // Formatar data AAAA-MM-DD para DD/MM/AAAA
@@ -885,7 +1093,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderExpirationAlerts();
     renderMatriculaDatalist();
     setupEventListeners();
-    loadExternalSpreadsheetsOnInit();
+    initFirebaseSync();
 });
 
 // Preencher formulário admin com os dados do estado
@@ -1299,21 +1507,24 @@ function exportToCSV() {
 
 // Configurar ouvintes de eventos
 function setupEventListeners() {
-    // Atualizar cartão ao alterar qualquer input do formulário
-    const syncCurrentToRegisteredCollaborator = () => {
+    // Atualizar cartão ao alterar qualquer input do formulário e sincronizar com o Firebase
+    const syncCurrentToRegisteredCollaborator = (immediate = false) => {
         const matr = String(currentData.matricula || "").trim();
         if (!matr || matr === "---") return;
         const idx = excelHistory.findIndex(item => String(item.matricula || "").trim() === matr);
         if (idx !== -1) {
+            const now = new Date();
+            const formattedDate = `${now.toLocaleDateString('pt-BR')} ${now.toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}`;
             const nr33Aut = normalizeSimNao(currentData.nr33Autorizacao, "NÃO");
             const nr33Val = nr33Aut === "SIM" && currentData.nr33Validade !== "---" ? (currentData.nr33Validade || "") : "";
             excelHistory[idx] = {
                 ...excelHistory[idx],
+                timestamp: formattedDate,
                 nome: currentData.nome || excelHistory[idx].nome,
                 funcao: currentData.funcao || excelHistory[idx].funcao,
                 unidade: currentData.unidade || excelHistory[idx].unidade,
-                dataEmissao: currentData.dataEmissao || excelHistory[idx].dataEmissao,
-                validadeCartao: currentData.validadeCartao || excelHistory[idx].validadeCartao,
+                dataEmissao: currentData.dataEmissao !== undefined ? currentData.dataEmissao : excelHistory[idx].dataEmissao,
+                validadeCartao: currentData.validadeCartao !== undefined ? currentData.validadeCartao : excelHistory[idx].validadeCartao,
                 nr10Summary: getNR10Summary(),
                 nr10Matrix: JSON.parse(JSON.stringify(currentData.nr10Matrix)),
                 autorizadoOperar: currentData.autorizadoOperar || "CESTO AÉREO",
@@ -1324,10 +1535,15 @@ function setupEventListeners() {
                 nr35Autorizado: currentData.nr35Autorizado || "NÃO",
                 nr35Validade: currentData.nr35Validade || "",
                 observacoes: currentData.observacoes || "",
-                responsavelTecnico: currentData.responsavelTecnico || ""
+                responsavelTecnico: currentData.responsavelTecnico || "",
+                editedManually: true,
+                updatedAt: Date.now()
             };
-            saveLocalModification(matr, excelHistory[idx]);
+            const updatedRecord = excelHistory[idx];
+            saveLocalModification(matr, updatedRecord);
+            excelHistory = sortHistoryRecords(excelHistory);
             saveExcelHistory();
+            queueFirebaseCollaboratorSave(updatedRecord, immediate);
         }
     };
 
@@ -1338,7 +1554,8 @@ function setupEventListeners() {
             updateCardPreview();
             saveData();
             if (input.id !== "input-matricula") {
-                syncCurrentToRegisteredCollaborator();
+                const isInstantField = input.type === "date" || input.type === "checkbox" || input.tagName === "SELECT";
+                syncCurrentToRegisteredCollaborator(isInstantField);
             }
         });
         input.addEventListener("change", () => {
@@ -1346,7 +1563,7 @@ function setupEventListeners() {
             updateCardPreview();
             saveData();
             if (input.id !== "input-matricula") {
-                syncCurrentToRegisteredCollaborator();
+                syncCurrentToRegisteredCollaborator(true);
             }
         });
     });
@@ -1410,10 +1627,10 @@ function setupEventListeners() {
         });
     }
 
-    // Botão Salvar e Atualizar Planilha
+    // Botão Salvar e Atualizar Planilha (Firebase + Local)
     const btnValidate = document.getElementById("btn-validate");
     if (btnValidate) {
-        btnValidate.addEventListener("click", () => {
+        btnValidate.addEventListener("click", async () => {
             updateCardPreview();
 
             if (!currentData.matricula && !currentData.nome) {
@@ -1431,12 +1648,12 @@ function setupEventListeners() {
             const nr33Val = nr33Aut === "SIM" && currentData.nr33Validade !== "---" ? (currentData.nr33Validade || "") : "";
             const newRecord = {
                 timestamp: formattedDate,
-                matricula: currentData.matricula || "---",
+                matricula: String(currentData.matricula || "---").trim(),
                 nome: currentData.nome || "---",
                 funcao: currentData.funcao || "---",
                 unidade: currentData.unidade || "---",
-                dataEmissao: currentData.dataEmissao || "---",
-                validadeCartao: currentData.validadeCartao || "---",
+                dataEmissao: currentData.dataEmissao || "",
+                validadeCartao: currentData.validadeCartao || "",
                 nr10Summary: getNR10Summary(),
                 nr10Matrix: JSON.parse(JSON.stringify(currentData.nr10Matrix)),
                 autorizadoOperar: currentData.autorizadoOperar || "CESTO AÉREO",
@@ -1447,17 +1664,34 @@ function setupEventListeners() {
                 nr35Autorizado: currentData.nr35Autorizado || "NÃO",
                 nr35Validade: currentData.nr35Validade || "",
                 observacoes: currentData.observacoes || "",
-                responsavelTecnico: currentData.responsavelTecnico || ""
+                responsavelTecnico: currentData.responsavelTecnico || "",
+                editedManually: true,
+                updatedAt: Date.now()
             };
 
-            const existingIndex = excelHistory.findIndex(item => item.matricula === newRecord.matricula);
+            const existingIndex = excelHistory.findIndex(item => String(item.matricula).trim() === newRecord.matricula);
             if (existingIndex !== -1) {
                 excelHistory[existingIndex] = newRecord;
             } else {
                 excelHistory.push(newRecord);
             }
+            excelHistory = sortHistoryRecords(excelHistory);
             saveLocalModification(newRecord.matricula, newRecord);
             saveExcelHistory();
+
+            let savedInCloud = false;
+            if (isFirebaseAvailable()) {
+                try {
+                    updateFirebaseStatus("saving", "☁️ Salvando no Firebase...");
+                    await window.FirebaseSEP.saveCollaborator(newRecord);
+                    await window.FirebaseSEP.saveConfig({ seeded: true });
+                    savedInCloud = true;
+                    updateFirebaseStatus("saved", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+                } catch (err) {
+                    console.error("Erro ao salvar no Firebase:", err);
+                    updateFirebaseStatus("error", "⚠️ Salvo localmente (erro ao salvar no Firebase)");
+                }
+            }
 
             // Limpar o formulário para receber o próximo cadastro (mantendo Função, Unidade, Observações e Responsável Técnico)
             const printModeAtual = currentData.modeloImpressao || "pocket";
@@ -1497,7 +1731,11 @@ function setupEventListeners() {
             populateFormFields();
             updateCardPreview();
 
-            alert("💾 Colaborador salvo com sucesso! O formulário foi limpo para o próximo cadastro.");
+            if (savedInCloud) {
+                alert("☁️ Colaborador salvo no Firebase com sucesso! O formulário foi limpo para o próximo cadastro.");
+            } else {
+                alert("💾 Colaborador salvo localmente! (Verifique sua conexão com o Firebase). O formulário foi limpo para o próximo cadastro.");
+            }
         });
     }
 
@@ -1527,23 +1765,25 @@ function setupEventListeners() {
             const fileName = file.name.toLowerCase();
             if (fileName.endsWith(".csv")) {
                 const reader = new FileReader();
-                reader.onload = (evt) => {
+                reader.onload = async (evt) => {
                     const records = parseCSVText(String(evt.target.result || ""));
-                    const count = mergeImportedRecords(records);
-                    alert(`✅ ${count} colaborador(es) importado(s) do arquivo CSV com sucesso!`);
+                    const count = await mergeImportedRecords(records, { pushToFirebase: true, preserveManualEdits: true });
+                    const extra = isFirebaseAvailable() ? " e enviados ao Firebase!" : "!";
+                    alert(`✅ ${count} colaborador(es) importado(s) do arquivo CSV com sucesso${extra}`);
                 };
                 reader.readAsText(file, "UTF-8");
             } else if (typeof XLSX !== "undefined") {
                 const reader = new FileReader();
-                reader.onload = (evt) => {
+                reader.onload = async (evt) => {
                     try {
                         const data = new Uint8Array(evt.target.result);
                         const workbook = XLSX.read(data, { type: "array" });
                         const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
                         const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, raw: false });
                         const records = parseRowsToRecords(rows);
-                        const count = mergeImportedRecords(records);
-                        alert(`✅ ${count} colaborador(es) importado(s) da planilha Excel com sucesso!`);
+                        const count = await mergeImportedRecords(records, { pushToFirebase: true, preserveManualEdits: true });
+                        const extra = isFirebaseAvailable() ? " e enviados ao Firebase!" : "!";
+                        alert(`✅ ${count} colaborador(es) importado(s) da planilha Excel com sucesso${extra}`);
                     } catch (err) {
                         console.error("Erro ao ler planilha Excel:", err);
                         alert("❌ Erro ao ler o arquivo Excel. Verifique o formato ou tente importar como .csv.");
@@ -1566,11 +1806,38 @@ function setupEventListeners() {
         });
     }
 
+    // Botão Enviar Todos os Dados Locais para o Firebase
+    const btnPushFirebase = document.getElementById("btn-push-firebase");
+    if (btnPushFirebase) {
+        btnPushFirebase.addEventListener("click", async () => {
+            if (!isFirebaseAvailable()) {
+                alert("⚠️ Firebase não está conectado no momento. Verifique sua internet.");
+                return;
+            }
+            if (excelHistory.length === 0) {
+                alert("Não há colaboradores na lista para enviar ao Firebase.");
+                return;
+            }
+            try {
+                updateFirebaseStatus("saving", `☁️ Enviando ${excelHistory.length} colaborador(es)...`);
+                const count = await window.FirebaseSEP.saveManyCollaborators(excelHistory.map(normalizeCollaboratorRecord));
+                await window.FirebaseSEP.saveConfig({ seeded: true });
+                updateFirebaseStatus("online", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+                alert(`✅ ${count} colaborador(es) sincronizado(s) com o Firebase com sucesso!`);
+            } catch (err) {
+                console.error("Erro ao enviar todos para o Firebase:", err);
+                updateFirebaseStatus("error", "⚠️ Erro ao sincronizar com o Firebase");
+                alert("❌ Erro ao enviar dados para o Firebase. Verifique as regras do Firestore e sua conexão.");
+            }
+        });
+    }
+
     // Botão Limpar Todo o Banco de Dados
     const btnClearHistory = document.getElementById("btn-clear-history");
     if (btnClearHistory) {
-        btnClearHistory.addEventListener("click", () => {
-            if (confirm("Deseja realmente apagar todos os colaboradores cadastrados no banco de dados?")) {
+        btnClearHistory.addEventListener("click", async () => {
+            if (confirm("Deseja realmente apagar TODOS os colaboradores cadastrados no banco de dados (incluindo na nuvem do Firebase)?")) {
+                firebaseClearedByUser = true;
                 excelHistory = [];
                 localStorage.removeItem("sep_local_modifications");
                 saveExcelHistory();
@@ -1579,6 +1846,18 @@ function setupEventListeners() {
                 saveData();
                 populateFormFields();
                 updateCardPreview();
+
+                if (isFirebaseAvailable()) {
+                    try {
+                        updateFirebaseStatus("saving", "☁️ Limpando Firebase...");
+                        await window.FirebaseSEP.clearAllCollaborators();
+                        await window.FirebaseSEP.saveConfig({ seeded: true });
+                        updateFirebaseStatus("online", "☁️ Firebase Online (0 colaboradores)");
+                    } catch (err) {
+                        console.error("Erro ao limpar Firebase:", err);
+                        updateFirebaseStatus("error", "⚠️ Erro ao limpar Firebase");
+                    }
+                }
             }
         });
     }
@@ -1624,9 +1903,27 @@ function setupEventListeners() {
             return;
         }
 
-        // Recarregar histórico atualizado do localStorage e sincronizar planilha externa se houver
-        excelHistory = loadSavedExcelHistory();
-        await loadExternalSpreadsheetsOnInit();
+        // Buscar primeiro no Firebase em tempo real se disponível
+        if (isFirebaseAvailable()) {
+            try {
+                const cloudRecords = await window.FirebaseSEP.fetchAllCollaboratorsOnce();
+                if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+                    excelHistory = sortHistoryRecords(cloudRecords.map(normalizeCollaboratorRecord));
+                    saveExcelHistory();
+                    updateFirebaseStatus("online", `☁️ Firebase Online (${excelHistory.length} colaboradores)`);
+                } else if (excelHistory.length === 0) {
+                    await loadExternalSpreadsheetsOnInit({ pushToFirebase: false });
+                }
+            } catch (err) {
+                console.warn("Erro ao consultar Firebase, usando cache local:", err);
+                excelHistory = loadSavedExcelHistory();
+            }
+        } else {
+            excelHistory = loadSavedExcelHistory();
+            if (excelHistory.length === 0) {
+                await loadExternalSpreadsheetsOnInit({ pushToFirebase: false });
+            }
+        }
         const savedAdminData = loadSavedData();
 
         // Buscar no histórico da planilha (por matrícula exata ou por nome)

@@ -23,6 +23,7 @@
                 </div>
             </div>
             <div class="header-actions">
+                <span id="firebase-status-badge" class="firebase-status-badge status-connecting">⏳ Conectando ao Firebase...</span>
                 <a href="colaborador.html" class="nav-link-btn">
                     <span>🪪</span> Ver Cartão do Colaborador
                 </a>
@@ -455,14 +456,14 @@
             <div class="section-box excel-section-box">
                 <div class="excel-box-header">
                     <div class="excel-title-group">
-                        <span class="excel-icon">📊</span>
+                        <span class="excel-icon">☁️</span>
                         <div>
-                            <h3>Controle por Planilha (doc_acesso_a_rede)</h3>
-                            <p class="excel-subtitle">Todas as edições atualizam a planilha e mantêm o histórico gerencial.</p>
+                            <h3>Banco de Dados na Nuvem (Firebase) & Planilha</h3>
+                            <p class="excel-subtitle">Todas as edições salvam automaticamente no Firebase em tempo real e podem ser exportadas.</p>
                         </div>
                     </div>
                     <div class="excel-path-badge">
-                        📁 <code>doc_acesso_a_rede/controle_acesso_rede.xlsx</code>
+                        🔥 <code>Firebase Firestore (acesso-a-rede)</code>
                     </div>
                 </div>
 
@@ -475,6 +476,9 @@
                     </button>
                     <button id="btn-import-file" class="btn btn-validate" style="background-color: #0284c7;">
                         <span>📂</span> Importar Planilha (.xlsx / .csv)
+                    </button>
+                    <button id="btn-push-firebase" class="btn btn-validate" style="background-color: #ea580c;">
+                        <span>🔥</span> Sincronizar com Firebase
                     </button>
                     <input type="file" id="input-import-file" accept=".xlsx,.xls,.csv" style="display: none;">
                 </div>
@@ -535,6 +539,10 @@
 
     </main>
 
+    <!-- Firebase SDK (App + Cloud Firestore) -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="firebase-config.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
