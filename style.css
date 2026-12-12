@@ -1180,6 +1180,20 @@ body {
     border-color: #fca5a5;
 }
 
+/* RODAPÉ DO SITE */
+.app-footer {
+    text-align: center;
+    padding: 16px 12px 24px;
+    margin-top: 24px;
+    font-size: 0.82rem;
+    color: #64748b;
+    border-top: 1px solid #e2e8f0;
+}
+
+.app-footer strong {
+    color: #005696;
+}
+
 /* MODOS DE EXIBIÇÃO DE IMPRESSÃO (POCKET, POCKET 7x5, PVC LADO A LADO 10x6 e 7,5x5) */
 [data-print-mode="pvc"] .fold-line-divider,
 [data-print-mode="pvc-75x5"] .fold-line-divider {
@@ -1717,7 +1731,8 @@ body {
         width: 7cm !important;
     }
 
-    .firebase-status-badge {
+    .firebase-status-badge,
+    .app-footer {
         display: none !important;
     }
 }
