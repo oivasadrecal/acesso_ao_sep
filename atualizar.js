@@ -324,11 +324,6 @@
                     <div><strong>Toxicológico Val.:</strong> ${toxVal ? formatDateDisplay(toxVal) : "Não possuo / Não se aplica"}</div>
                 `;
 
-                const linkCartao = document.getElementById("btn-ver-meu-cartao");
-                if (linkCartao) {
-                    linkCartao.href = `colaborador.html?matr=${encodeURIComponent(updatedPayload.matricula)}`;
-                }
-
                 document.getElementById("step-form").style.display = "none";
                 document.getElementById("step-success").style.display = "block";
             } catch (err) {
