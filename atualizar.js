@@ -184,6 +184,7 @@
         const btnBuscar = document.getElementById("btn-upd-buscar");
         const btnTrocar = document.getElementById("btn-trocar-matr");
         const btnClearNr33 = document.getElementById("btn-clear-nr33");
+        const btnClearToxicologico = document.getElementById("btn-clear-toxicologico");
         const formUpdate = document.getElementById("form-self-update");
         const btnSalvar = document.getElementById("btn-upd-salvar");
         const btnNova = document.getElementById("btn-nova-atualizacao");
@@ -238,6 +239,13 @@
             document.getElementById("upd-nr33").value = "";
             refreshAllPills();
         });
+
+        if (btnClearToxicologico) {
+            btnClearToxicologico.addEventListener("click", () => {
+                document.getElementById("upd-toxicologico").value = "";
+                refreshAllPills();
+            });
+        }
 
         ["upd-nr10", "upd-nr33", "upd-nr35", "upd-ave", "upd-toxicologico"].forEach(id => {
             const el = document.getElementById(id);
@@ -313,7 +321,7 @@
                     <div><strong>NR 33 Val.:</strong> ${nr33Val ? formatDateDisplay(nr33Val) : "NÃO (Não possui)"}</div>
                     <div><strong>NR 35 Val.:</strong> ${formatDateDisplay(nr35Val)}</div>
                     <div><strong>AVE Val.:</strong> ${formatDateDisplay(aveVal)}</div>
-                    <div><strong>Toxicológico Val.:</strong> ${formatDateDisplay(toxVal)}</div>
+                    <div><strong>Toxicológico Val.:</strong> ${toxVal ? formatDateDisplay(toxVal) : "Não possuo / Não se aplica"}</div>
                 `;
 
                 const linkCartao = document.getElementById("btn-ver-meu-cartao");
