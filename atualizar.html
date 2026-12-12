@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atualizar Validades - Colaborador SEP</title>
+    <link rel="icon" type="image/jpeg" href="imagens/favicon.jpg?v=2">
+    <link rel="apple-touch-icon" href="imagens/favicon.jpg?v=2">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .self-update-container {
+            max-width: 560px;
+            margin: 24px auto 40px;
+            padding: 0 16px;
+        }
+        .self-card {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            padding: 22px;
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+            margin-bottom: 16px;
+        }
+        .self-card h2 {
+            font-size: 1.15rem;
+            color: #005696;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .self-subtitle {
+            font-size: 0.86rem;
+            color: #475569;
+            margin-bottom: 16px;
+            line-height: 1.4;
+        }
+        .lookup-row {
+            display: flex;
+            gap: 10px;
+            align-items: stretch;
+        }
+        .lookup-row input {
+            flex: 1;
+            padding: 12px 14px;
+            font-size: 1rem;
+            border: 2px solid #cbd5e1;
+            border-radius: 8px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .lookup-row input:focus {
+            border-color: #005696;
+        }
+        .lookup-row button {
+            padding: 12px 18px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            background: #005696;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .lookup-row button:hover {
+            background: #004173;
+        }
+        .lookup-row button:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+        .lookup-feedback {
+            margin-top: 10px;
+            font-size: 0.85rem;
+            padding: 10px 12px;
+            border-radius: 8px;
+            display: none;
+        }
+        .lookup-feedback.error {
+            display: block;
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+        .lookup-feedback.info {
+            display: block;
+            background: #eff6ff;
+            color: #1e40af;
+            border: 1px solid #bfdbfe;
+        }
+        .colab-identity-box {
+            background: #f0f9ff;
+            border: 1px solid #bae6fd;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .colab-identity-name {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #0c4a6e;
+            margin-bottom: 2px;
+        }
+        .colab-identity-meta {
+            font-size: 0.8rem;
+            color: #0369a1;
+        }
+        .btn-change-matr {
+            background: #ffffff;
+            color: #0369a1;
+            border: 1px solid #7dd3fc;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .dates-form-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .date-field-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px 14px;
+        }
+        .date-field-card.internal-field {
+            background: #fffbeb;
+            border-color: #fde68a;
+        }
+        .date-field-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            flex-wrap: wrap;
+        }
+        .date-field-header label {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: #1e293b;
+        }
+        .field-exp-pill {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .field-exp-pill.expired {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+        .field-exp-pill.warning {
+            background: #ffedd5;
+            color: #9a3412;
+        }
+        .field-exp-pill.ok {
+            background: #dcfce7;
+            color: #166534;
+        }
+        .date-input-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .date-input-row input[type="date"] {
+            flex: 1;
+            padding: 10px 12px;
+            font-size: 0.98rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #ffffff;
+        }
+        .btn-clear-date {
+            background: #f1f5f9;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 9px 10px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .field-hint {
+            display: block;
+            margin-top: 5px;
+            font-size: 0.75rem;
+            color: #64748b;
+        }
+        .btn-submit-self {
+            width: 100%;
+            margin-top: 18px;
+            padding: 14px 18px;
+            font-size: 1rem;
+            font-weight: 800;
+            background: #16a34a;
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 4px 14px rgba(22, 163, 74, 0.28);
+        }
+        .btn-submit-self:hover {
+            background: #15803d;
+        }
+        .btn-submit-self:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+        .success-box {
+            text-align: center;
+            padding: 10px 6px;
+        }
+        .success-icon {
+            font-size: 3rem;
+            margin-bottom: 8px;
+        }
+        .success-summary {
+            text-align: left;
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin: 14px 0 18px;
+            font-size: 0.86rem;
+            color: #14532d;
+            line-height: 1.65;
+        }
+        .success-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .btn-secondary-self {
+            width: 100%;
+            padding: 11px 16px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #0f172a;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .btn-primary-link {
+            background: #005696;
+            color: #ffffff;
+            border-color: #005696;
+        }
+        @media (max-width: 480px) {
+            .lookup-row {
+                flex-direction: column;
+            }
+            .self-card {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header class="app-header">
+        <div class="header-container">
+            <div class="header-brand">
+                <img src="imagens/light.png" alt="Light Logo">
+                <div class="header-title">
+                    <h1>Atualização de Validades</h1>
+                    <p>Formulário do Colaborador - Sincronização Automática</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <span id="firebase-status-badge" class="firebase-status-badge status-connecting">⏳ Conectando...</span>
+                <a href="colaborador.html" class="nav-link-btn">
+                    <span>🪪</span> Ver Cartão
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="self-update-container">
+
+        <!-- PASSO 1: IDENTIFICAÇÃO POR MATRÍCULA -->
+        <section id="step-lookup" class="self-card">
+            <h2><span>🔎</span> 1. Informe sua Matrícula</h2>
+            <p class="self-subtitle">
+                Digite sua matrícula para localizar seu cadastro e atualizar as datas de vencimento dos seus treinamentos e exames.
+            </p>
+            <div class="lookup-row">
+                <input type="text" id="upd-matricula" inputmode="numeric" autocomplete="off" placeholder="Digite sua matrícula (Ex: 4012565)">
+                <button type="button" id="btn-upd-buscar">🔍 Buscar</button>
+            </div>
+            <div id="upd-lookup-feedback" class="lookup-feedback"></div>
+        </section>
+
+        <!-- PASSO 2: CONFIRMAÇÃO E FORMULÁRIO DAS 5 VALIDADES -->
+        <section id="step-form" class="self-card" style="display: none;">
+            <div class="colab-identity-box">
+                <div>
+                    <div id="upd-nome-display" class="colab-identity-name">---</div>
+                    <div class="colab-identity-meta">
+                        Matrícula: <strong id="upd-matr-display">---</strong> • <span id="upd-funcao-display">---</span>
+                    </div>
+                </div>
+                <button type="button" id="btn-trocar-matr" class="btn-change-matr">Trocar matrícula</button>
+            </div>
+
+            <h2><span>📅</span> 2. Atualize suas Datas de Validade</h2>
+            <p class="self-subtitle">
+                Confira as datas cadastradas abaixo e altere apenas o que foi renovado ou está faltando.
+            </p>
+
+            <form id="form-self-update" class="dates-form-list">
+                <div class="date-field-card">
+                    <div class="date-field-header">
+                        <label for="upd-nr10">⚡ NR 10 - Validade:</label>
+                        <span id="pill-nr10" class="field-exp-pill" style="display: none;"></span>
+                    </div>
+                    <div class="date-input-row">
+                        <input type="date" id="upd-nr10">
+                    </div>
+                </div>
+
+                <div class="date-field-card">
+                    <div class="date-field-header">
+                        <label for="upd-nr33">🚧 NR 33 - Validade (Espaço Confinado):</label>
+                        <span id="pill-nr33" class="field-exp-pill" style="display: none;"></span>
+                    </div>
+                    <div class="date-input-row">
+                        <input type="date" id="upd-nr33">
+                        <button type="button" id="btn-clear-nr33" class="btn-clear-date" title="Deixar em branco se não possuir NR 33">Não possuo</button>
+                    </div>
+                    <small class="field-hint">Deixe em branco caso você não possua autorização para NR 33.</small>
+                </div>
+
+                <div class="date-field-card">
+                    <div class="date-field-header">
+                        <label for="upd-nr35">🧗 NR 35 - Validade (Trabalho em Altura):</label>
+                        <span id="pill-nr35" class="field-exp-pill" style="display: none;"></span>
+                    </div>
+                    <div class="date-input-row">
+                        <input type="date" id="upd-nr35">
+                    </div>
+                </div>
+
+                <div class="date-field-card internal-field">
+                    <div class="date-field-header">
+                        <label for="upd-ave">🪪 AVE - Validade:</label>
+                        <span id="pill-ave" class="field-exp-pill" style="display: none;"></span>
+                    </div>
+                    <div class="date-input-row">
+                        <input type="date" id="upd-ave">
+                    </div>
+                    <small class="field-hint">Controle interno da gestão (não aparece no cartão impresso).</small>
+                </div>
+
+                <div class="date-field-card internal-field">
+                    <div class="date-field-header">
+                        <label for="upd-toxicologico">🧪 Exame Toxicológico - Validade:</label>
+                        <span id="pill-toxicologico" class="field-exp-pill" style="display: none;"></span>
+                    </div>
+                    <div class="date-input-row">
+                        <input type="date" id="upd-toxicologico">
+                    </div>
+                    <small class="field-hint">Controle interno da gestão (não aparece no cartão impresso).</small>
+                </div>
+
+                <button type="submit" id="btn-upd-salvar" class="btn-submit-self">
+                    <span>☁️</span> Salvar e Sincronizar Minhas Datas
+                </button>
+            </form>
+        </section>
+
+        <!-- PASSO 3: CONFIRMAÇÃO DE ENVIO -->
+        <section id="step-success" class="self-card" style="display: none;">
+            <div class="success-box">
+                <div class="success-icon">✅</div>
+                <h2 style="justify-content: center; color: #15803d;">Dados Atualizados com Sucesso!</h2>
+                <p class="self-subtitle" style="margin-bottom: 10px;">
+                    Suas datas foram sincronizadas automaticamente com o sistema da gestão.
+                </p>
+                <div id="upd-success-summary" class="success-summary"></div>
+                <div class="success-actions">
+                    <a id="btn-ver-meu-cartao" href="colaborador.html" class="btn-secondary-self btn-primary-link">
+                        <span>🪪</span> Visualizar / Imprimir meu Cartão SEP
+                    </a>
+                    <button type="button" id="btn-nova-atualizacao" class="btn-secondary-self">
+                        <span>🔄</span> Atualizar outra matrícula
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Firebase SDK (App + Cloud Firestore) -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="atualizar.js"></script>
+</body>
+</html>

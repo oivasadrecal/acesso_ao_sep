@@ -1107,6 +1107,12 @@ body {
     margin-bottom: 6px;
 }
 
+.excel-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
 .excel-history-table {
     width: 100%;
     border-collapse: collapse;

@@ -13,6 +13,8 @@ const defaultData = {
     nr33Validade: "2028-05-27",
     nr35Autorizado: "SIM",
     nr35Validade: "2028-05-27",
+    aveValidade: "",
+    toxicologicoValidade: "",
     observacoes: "Capacitado a realizar atividades de emergência Rede Aérea. E Manobras de rede aérea de MT. Reparo de rede de BT/MT. Leitura de Medidores.",
     responsavelTecnico: "ENG. MARCOS A. SILVA",
     statusValidacao: "VALIDADO", // "VALIDADO" ou "PENDENTE"
@@ -132,6 +134,8 @@ function normalizeCollaboratorRecord(item) {
         nr33Validade: normVal,
         nr35Autorizado: normalizeSimNao(item.nr35Autorizado, item.nr35Validade ? "SIM" : "NÃO"),
         nr35Validade: item.nr35Validade === "---" ? "" : normalizeDateInput(item.nr35Validade),
+        aveValidade: item.aveValidade === "---" ? "" : normalizeDateInput(item.aveValidade),
+        toxicologicoValidade: item.toxicologicoValidade === "---" ? "" : normalizeDateInput(item.toxicologicoValidade),
         nr10Matrix: item.nr10Matrix || parseNR10SummaryToMatrix(item.nr10Summary || "")
     };
 }
@@ -259,7 +263,9 @@ function createDefaultRecord(matricula, nome) {
         nr33Supervisor: "NÃO",
         nr33Validade: "",
         nr35Autorizado: "SIM",
-        nr35Validade: "2028-05-27"
+        nr35Validade: "2028-05-27",
+        aveValidade: "",
+        toxicologicoValidade: ""
     };
 }
 
@@ -323,7 +329,9 @@ function loadSavedExcelHistory() {
                         validadeCartao: normalizeDateInput(merged.validadeCartao),
                         nr33Autorizacao: normAut,
                         nr33Validade: normVal,
-                        nr35Validade: merged.nr35Validade === "---" ? "" : normalizeDateInput(merged.nr35Validade)
+                        nr35Validade: merged.nr35Validade === "---" ? "" : normalizeDateInput(merged.nr35Validade),
+                        aveValidade: merged.aveValidade === "---" ? "" : normalizeDateInput(merged.aveValidade),
+                        toxicologicoValidade: merged.toxicologicoValidade === "---" ? "" : normalizeDateInput(merged.toxicologicoValidade)
                     };
                 });
                 if (records.length !== parsed.length || normalizedChanged) {
@@ -396,7 +404,7 @@ function renderExcelHistoryTable() {
 
     if (excelHistory.length === 0) {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td colspan="8" style="text-align: center; color: #64748b; padding: 14px;">Nenhum colaborador cadastrado ainda. Preencha o formulário acima ou importe uma planilha.</td>`;
+        tr.innerHTML = `<td colspan="10" style="text-align: center; color: #64748b; padding: 14px;">Nenhum colaborador cadastrado ainda. Preencha o formulário acima ou importe uma planilha.</td>`;
         tbody.appendChild(tr);
         return;
     }
@@ -411,6 +419,8 @@ function renderExcelHistoryTable() {
             <td>${formatDateDisplay(record.validadeCartao)}</td>
             <td>${normalizeSimNao(record.nr33Autorizacao, "NÃO") === "NÃO" ? "" : formatDateDisplay(record.nr33Validade)}</td>
             <td>${formatDateDisplay(record.nr35Validade)}</td>
+            <td>${formatDateDisplay(record.aveValidade)}</td>
+            <td>${formatDateDisplay(record.toxicologicoValidade)}</td>
             <td style="white-space: nowrap;">
                 <button type="button" class="btn-row-load" data-matr="${record.matricula}" title="Carregar no formulário" style="border: none; background: #e0f2fe; color: #0369a1; padding: 3px 7px; border-radius: 4px; cursor: pointer; margin-right: 4px;">✏️</button>
                 <button type="button" class="btn-row-delete" data-matr="${record.matricula}" title="Excluir cadastro" style="border: none; background: #fee2e2; color: #b91c1c; padding: 3px 7px; border-radius: 4px; cursor: pointer;">🗑️</button>
@@ -430,6 +440,8 @@ function renderExcelHistoryTable() {
                 rec.dataEmissao = normalizeDateInput(rec.dataEmissao);
                 rec.validadeCartao = normalizeDateInput(rec.validadeCartao);
                 rec.nr35Validade = rec.nr35Validade === "---" ? "" : normalizeDateInput(rec.nr35Validade);
+                rec.aveValidade = rec.aveValidade === "---" ? "" : normalizeDateInput(rec.aveValidade);
+                rec.toxicologicoValidade = rec.toxicologicoValidade === "---" ? "" : normalizeDateInput(rec.toxicologicoValidade);
 
                 Object.assign(currentData, rec);
                 if (rec.nr10Matrix) {
@@ -550,7 +562,9 @@ function parseRowsToRecords(rows) {
         nr33Supervisor: 11,
         nr33Validade: 12,
         nr35Autorizado: 13,
-        nr35Validade: 14
+        nr35Validade: 14,
+        aveValidade: 15,
+        toxicologicoValidade: 16
     };
 
     if (hasHeader) {
@@ -577,6 +591,8 @@ function parseRowsToRecords(rows) {
         const nr33ValIdx = firstRow.findIndex(h => h.includes("33") && h.includes("val"));
         const nr35AutIdx = firstRow.findIndex(h => h.includes("35") && (h.includes("altura") || h.includes("aut")));
         const nr35ValIdx = firstRow.findIndex(h => h.includes("35") && h.includes("val"));
+        const aveValIdx = firstRow.findIndex(h => /\bave\b/.test(h) || h.includes("vencimento ave") || h.includes("ave val"));
+        const toxValIdx = firstRow.findIndex(h => h.includes("toxicol"));
         const tsIdx = firstRow.findIndex(h => h.includes("data/hora") || h.includes("carimbo") || h === "data registro");
 
         if (matrIdx !== -1 || nomeIdx !== -1) {
@@ -595,7 +611,9 @@ function parseRowsToRecords(rows) {
                 nr33Supervisor: nr33SupIdx,
                 nr33Validade: nr33ValIdx,
                 nr35Autorizado: nr35AutIdx,
-                nr35Validade: nr35ValIdx
+                nr35Validade: nr35ValIdx,
+                aveValidade: aveValIdx,
+                toxicologicoValidade: toxValIdx
             };
         }
     } else {
@@ -617,7 +635,9 @@ function parseRowsToRecords(rows) {
                 nr33Supervisor: 10,
                 nr33Validade: 11,
                 nr35Autorizado: 12,
-                nr35Validade: 13
+                nr35Validade: 13,
+                aveValidade: 14,
+                toxicologicoValidade: 15
             };
         }
     }
@@ -674,7 +694,9 @@ function parseRowsToRecords(rows) {
             nr33Supervisor: normalizeSimNao(getCol(colMap.nr33Supervisor), "NÃO"),
             nr33Validade: nr33Val,
             nr35Autorizado: nr35Aut,
-            nr35Validade: nr35Val
+            nr35Validade: nr35Val,
+            aveValidade: normalizeDateInput(getCol(colMap.aveValidade)),
+            toxicologicoValidade: normalizeDateInput(getCol(colMap.toxicologicoValidade))
         });
     });
 
@@ -1010,16 +1032,20 @@ function renderExpirationAlerts() {
         const daysNR10 = getDaysUntilExpiration(record.validadeCartao);
         const daysNR33 = normalizeSimNao(record.nr33Autorizacao, "NÃO") === "SIM" ? getDaysUntilExpiration(record.nr33Validade) : null;
         const daysNR35 = getDaysUntilExpiration(record.nr35Validade);
+        const daysAVE = getDaysUntilExpiration(record.aveValidade);
+        const daysTox = getDaysUntilExpiration(record.toxicologicoValidade);
         
         const isNR10Alert = daysNR10 !== null && daysNR10 <= 30;
         const isNR33Alert = daysNR33 !== null && daysNR33 <= 30;
         const isNR35Alert = daysNR35 !== null && daysNR35 <= 30;
+        const isAVEAlert = daysAVE !== null && daysAVE <= 30;
+        const isToxAlert = daysTox !== null && daysTox <= 30;
         
-        return isNR10Alert || isNR33Alert || isNR35Alert;
+        return isNR10Alert || isNR33Alert || isNR35Alert || isAVEAlert || isToxAlert;
     });
 
     if (expiringRecords.length === 0) {
-        listContainer.innerHTML = `<div class="empty-alerts">✅ Nenhuma credencial a vencer ou vencida.</div>`;
+        listContainer.innerHTML = `<div class="empty-alerts">✅ Nenhuma credencial, AVE ou exame toxicológico a vencer ou vencido.</div>`;
         return;
     }
 
@@ -1027,10 +1053,14 @@ function renderExpirationAlerts() {
         const daysNR10 = getDaysUntilExpiration(record.validadeCartao);
         const daysNR33 = normalizeSimNao(record.nr33Autorizacao, "NÃO") === "SIM" ? getDaysUntilExpiration(record.nr33Validade) : null;
         const daysNR35 = getDaysUntilExpiration(record.nr35Validade);
+        const daysAVE = getDaysUntilExpiration(record.aveValidade);
+        const daysTox = getDaysUntilExpiration(record.toxicologicoValidade);
 
         let nr10Text = "";
         let nr33Text = "";
         let nr35Text = "";
+        let aveText = "";
+        let toxText = "";
 
         if (daysNR10 !== null && daysNR10 <= 30) {
             if (daysNR10 < 0) {
@@ -1062,6 +1092,26 @@ function renderExpirationAlerts() {
             }
         }
 
+        if (daysAVE !== null && daysAVE <= 30) {
+            if (daysAVE < 0) {
+                aveText = `<span class="alert-tag expired">AVE Vencida há ${Math.abs(daysAVE)} dias</span>`;
+            } else if (daysAVE === 0) {
+                aveText = `<span class="alert-tag warning">AVE Vence Hoje</span>`;
+            } else {
+                aveText = `<span class="alert-tag warning">AVE Vence em ${daysAVE} dias</span>`;
+            }
+        }
+
+        if (daysTox !== null && daysTox <= 30) {
+            if (daysTox < 0) {
+                toxText = `<span class="alert-tag expired">Toxicológico Vencido há ${Math.abs(daysTox)} dias</span>`;
+            } else if (daysTox === 0) {
+                toxText = `<span class="alert-tag warning">Toxicológico Vence Hoje</span>`;
+            } else {
+                toxText = `<span class="alert-tag warning">Toxicológico Vence em ${daysTox} dias</span>`;
+            }
+        }
+
         const div = document.createElement("div");
         div.className = "alert-item-card";
         div.innerHTML = `
@@ -1072,6 +1122,8 @@ function renderExpirationAlerts() {
                 ${nr10Text}
                 ${nr33Text}
                 ${nr35Text}
+                ${aveText}
+                ${toxText}
             </div>
         `;
         listContainer.appendChild(div);
@@ -1117,6 +1169,8 @@ function populateFormFields() {
     currentData.validadeCartao = normalizeDateInput(currentData.validadeCartao);
     currentData.nr33Validade = normalizeDateInput(currentData.nr33Validade);
     currentData.nr35Validade = normalizeDateInput(currentData.nr35Validade);
+    currentData.aveValidade = normalizeDateInput(currentData.aveValidade);
+    currentData.toxicologicoValidade = normalizeDateInput(currentData.toxicologicoValidade);
 
     setVal("input-nome", currentData.nome);
     setVal("input-funcao", currentData.funcao);
@@ -1143,6 +1197,8 @@ function populateFormFields() {
     }
     setVal("input-nr35-autorizado", currentData.nr35Autorizado || "NÃO");
     setVal("input-nr35-validade", currentData.nr35Validade);
+    setVal("input-ave-validade", currentData.aveValidade);
+    setVal("input-toxicologico-validade", currentData.toxicologicoValidade);
     setVal("input-observacoes", currentData.observacoes);
     setVal("input-responsavel-tecnico", currentData.responsavelTecnico);
     setVal("select-print-mode", currentData.modeloImpressao || "pocket");
@@ -1202,6 +1258,8 @@ function updateCardPreview() {
 
         currentData.nr35Autorizado = getElVal("input-nr35-autorizado", "NÃO");
         currentData.nr35Validade = getElVal("input-nr35-validade");
+        currentData.aveValidade = getElVal("input-ave-validade");
+        currentData.toxicologicoValidade = getElVal("input-toxicologico-validade");
         currentData.observacoes = getElVal("input-observacoes");
         currentData.responsavelTecnico = getElVal("input-responsavel-tecnico");
         
@@ -1367,7 +1425,7 @@ function getDaysUntilExpiration(dateStr) {
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 }
 
-// Verificar vencimento da NR 10 e NR 35 e alertar o Administrador
+// Verificar vencimento da NR 10, NR 33, NR 35, AVE e Exame Toxicológico e alertar o Administrador
 function checkReciclagemAlert() {
     const alertBox = document.getElementById("reciclagem-alert");
     if (!alertBox) return;
@@ -1375,12 +1433,16 @@ function checkReciclagemAlert() {
     const daysNR10 = getDaysUntilExpiration(currentData.validadeCartao);
     const daysNR33 = normalizeSimNao(currentData.nr33Autorizacao, "NÃO") === "SIM" ? getDaysUntilExpiration(currentData.nr33Validade) : null;
     const daysNR35 = getDaysUntilExpiration(currentData.nr35Validade);
+    const daysAVE = getDaysUntilExpiration(currentData.aveValidade);
+    const daysTox = getDaysUntilExpiration(currentData.toxicologicoValidade);
 
     const isNR10Alert = daysNR10 !== null && daysNR10 <= 30;
     const isNR33Alert = daysNR33 !== null && daysNR33 <= 30;
     const isNR35Alert = daysNR35 !== null && daysNR35 <= 30;
+    const isAVEAlert = daysAVE !== null && daysAVE <= 30;
+    const isToxAlert = daysTox !== null && daysTox <= 30;
 
-    if (isNR10Alert || isNR33Alert || isNR35Alert) {
+    if (isNR10Alert || isNR33Alert || isNR35Alert || isAVEAlert || isToxAlert) {
         const nome = currentData.nome || "Não informado";
         const matricula = currentData.matricula || "---";
 
@@ -1392,26 +1454,36 @@ function checkReciclagemAlert() {
         if (nomeEl) nomeEl.textContent = nome;
         if (matrEl) matrEl.textContent = matricula;
 
-        let nrsVencendo = [];
+        let itensVencendo = [];
         let minDays = 99999;
 
         if (isNR10Alert) {
-            nrsVencendo.push("NR 10");
+            itensVencendo.push("NR 10");
             minDays = Math.min(minDays, daysNR10);
         }
         if (isNR33Alert) {
-            nrsVencendo.push("NR 33");
+            itensVencendo.push("NR 33");
             minDays = Math.min(minDays, daysNR33);
         }
         if (isNR35Alert) {
-            nrsVencendo.push("NR 35");
+            itensVencendo.push("NR 35");
             minDays = Math.min(minDays, daysNR35);
         }
+        if (isAVEAlert) {
+            itensVencendo.push("AVE");
+            minDays = Math.min(minDays, daysAVE);
+        }
+        if (isToxAlert) {
+            itensVencendo.push("Exame Toxicológico");
+            minDays = Math.min(minDays, daysTox);
+        }
 
-        const normasText = nrsVencendo.join(" e ");
+        const itensText = itensVencendo.length > 1
+            ? `${itensVencendo.slice(0, -1).join(", ")} e ${itensVencendo[itensVencendo.length - 1]}`
+            : itensVencendo[0];
 
         if (msgEl) {
-            msgEl.innerHTML = `Colaborador <strong>${nome}</strong> (Matr.: <strong>${matricula}</strong>) precisa fazer a reciclagem (${normasText}), faça o agendamento.`;
+            msgEl.innerHTML = `Colaborador <strong>${nome}</strong> (Matr.: <strong>${matricula}</strong>) precisa fazer a reciclagem/renovação (${itensText}), faça o agendamento.`;
         }
 
         if (daysBadge) {
@@ -1436,7 +1508,7 @@ function checkReciclagemAlert() {
 // Exportar Planilha Excel (.xlsx) usando SheetJS ou Gerador de Blob
 function exportToXLSX() {
     const headers = [
-        ["Data/Hora Registro", "Matrícula", "Nome Completo", "Função", "Unidade / Gerência", "Data Emissão", "Validade Cartão (NR10)", "NR10 Abrangências Marcadas", "NR11/12 Autorizado", "NR33 Aut. Espaço Confinado", "NR33 Vigia", "NR33 Supervisor Entrada", "NR33 Validade", "NR35 Trabalho Altura", "NR35 Validade"]
+        ["Data/Hora Registro", "Matrícula", "Nome Completo", "Função", "Unidade / Gerência", "Data Emissão", "Validade Cartão (NR10)", "NR10 Abrangências Marcadas", "NR11/12 Autorizado", "NR33 Aut. Espaço Confinado", "NR33 Vigia", "NR33 Supervisor Entrada", "NR33 Validade", "NR35 Trabalho Altura", "NR35 Validade", "Vencimento AVE", "Vencimento Exame Toxicológico"]
     ];
 
     const dataRows = excelHistory.map(item => [
@@ -1454,7 +1526,9 @@ function exportToXLSX() {
         item.nr33Supervisor || currentData.nr33Supervisor || "NÃO",
         normalizeSimNao(item.nr33Autorizacao, "NÃO") === "NÃO" ? "" : formatDateDisplay(item.nr33Validade),
         item.nr35Autorizado || currentData.nr35Autorizado || "NÃO",
-        formatDateDisplay(item.nr35Validade || currentData.nr35Validade)
+        formatDateDisplay(item.nr35Validade || currentData.nr35Validade),
+        formatDateDisplay(item.aveValidade || ""),
+        formatDateDisplay(item.toxicologicoValidade || "")
     ]);
 
     const fullMatrix = headers.concat(dataRows);
@@ -1473,7 +1547,7 @@ function exportToXLSX() {
 // Exportar Planilha (.csv) com codificação UTF-8 BOM
 function exportToCSV() {
     const headers = [
-        "Data/Hora Registro", "Matrícula", "Nome Completo", "Função", "Unidade / Gerência", "Data Emissão", "Validade Cartão (NR10)", "NR10 Abrangências Marcadas", "NR11/12 Autorizado", "NR33 Aut. Espaço Confinado", "NR33 Vigia", "NR33 Supervisor Entrada", "NR33 Validade", "NR35 Trabalho Altura", "NR35 Validade"
+        "Data/Hora Registro", "Matrícula", "Nome Completo", "Função", "Unidade / Gerência", "Data Emissão", "Validade Cartão (NR10)", "NR10 Abrangências Marcadas", "NR11/12 Autorizado", "NR33 Aut. Espaço Confinado", "NR33 Vigia", "NR33 Supervisor Entrada", "NR33 Validade", "NR35 Trabalho Altura", "NR35 Validade", "Vencimento AVE", "Vencimento Exame Toxicológico"
     ];
 
     const rows = excelHistory.map(item => [
@@ -1491,7 +1565,9 @@ function exportToCSV() {
         `"${item.nr33Supervisor || currentData.nr33Supervisor || 'NÃO'}"`,
         `"${normalizeSimNao(item.nr33Autorizacao, 'NÃO') === 'NÃO' ? '' : formatDateDisplay(item.nr33Validade)}"`,
         `"${item.nr35Autorizado || currentData.nr35Autorizado || 'SIM'}"`,
-        `"${formatDateDisplay(item.nr35Validade || currentData.nr35Validade)}"`
+        `"${formatDateDisplay(item.nr35Validade || currentData.nr35Validade)}"`,
+        `"${formatDateDisplay(item.aveValidade || '')}"`,
+        `"${formatDateDisplay(item.toxicologicoValidade || '')}"`
     ]);
 
     const csvContent = "\uFEFF" + [headers.join(";")].concat(rows.map(r => r.join(";"))).join("\n");
@@ -1534,6 +1610,8 @@ function setupEventListeners() {
                 nr33Validade: nr33Val,
                 nr35Autorizado: currentData.nr35Autorizado || "NÃO",
                 nr35Validade: currentData.nr35Validade || "",
+                aveValidade: currentData.aveValidade || "",
+                toxicologicoValidade: currentData.toxicologicoValidade || "",
                 observacoes: currentData.observacoes || "",
                 responsavelTecnico: currentData.responsavelTecnico || "",
                 editedManually: true,
@@ -1592,6 +1670,8 @@ function setupEventListeners() {
                 existingRecord.dataEmissao = normalizeDateInput(existingRecord.dataEmissao);
                 existingRecord.validadeCartao = normalizeDateInput(existingRecord.validadeCartao);
                 existingRecord.nr35Validade = existingRecord.nr35Validade === "---" ? "" : normalizeDateInput(existingRecord.nr35Validade);
+                existingRecord.aveValidade = existingRecord.aveValidade === "---" ? "" : normalizeDateInput(existingRecord.aveValidade);
+                existingRecord.toxicologicoValidade = existingRecord.toxicologicoValidade === "---" ? "" : normalizeDateInput(existingRecord.toxicologicoValidade);
 
                 currentData.nome = existingRecord.nome;
                 currentData.funcao = existingRecord.funcao;
@@ -1605,6 +1685,8 @@ function setupEventListeners() {
                 currentData.nr33Validade = nr33Val;
                 currentData.nr35Autorizado = existingRecord.nr35Autorizado || currentData.nr35Autorizado;
                 currentData.nr35Validade = existingRecord.nr35Validade;
+                currentData.aveValidade = existingRecord.aveValidade;
+                currentData.toxicologicoValidade = existingRecord.toxicologicoValidade;
                 currentData.observacoes = existingRecord.observacoes !== undefined ? existingRecord.observacoes : defaultData.observacoes;
                 currentData.responsavelTecnico = existingRecord.responsavelTecnico !== undefined ? existingRecord.responsavelTecnico : defaultData.responsavelTecnico;
                 if (existingRecord.nr10Matrix) {
@@ -1663,6 +1745,8 @@ function setupEventListeners() {
                 nr33Validade: nr33Val,
                 nr35Autorizado: currentData.nr35Autorizado || "NÃO",
                 nr35Validade: currentData.nr35Validade || "",
+                aveValidade: currentData.aveValidade || "",
+                toxicologicoValidade: currentData.toxicologicoValidade || "",
                 observacoes: currentData.observacoes || "",
                 responsavelTecnico: currentData.responsavelTecnico || "",
                 editedManually: true,
@@ -1713,6 +1797,8 @@ function setupEventListeners() {
                 nr33Validade: "",
                 nr35Autorizado: "NÃO",
                 nr35Validade: "",
+                aveValidade: "",
+                toxicologicoValidade: "",
                 observacoes: obsMantida,
                 responsavelTecnico: respMantido,
                 statusValidacao: "PENDENTE",
@@ -1832,6 +1918,26 @@ function setupEventListeners() {
         });
     }
 
+    // Botão Copiar Link para Colaborador Atualizar suas Datas
+    const btnCopyUpdateLink = document.getElementById("btn-copy-update-link");
+    if (btnCopyUpdateLink) {
+        btnCopyUpdateLink.addEventListener("click", async () => {
+            const updateUrl = window.location.protocol === "file:"
+                ? "https://oivasadrecal.github.io/acesso_ao_sep/atualizar.html"
+                : new URL("atualizar.html", window.location.href).href;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(updateUrl);
+                    alert(`🔗 Link copiado!\n\nEnvie este link para os colaboradores atualizarem suas datas:\n${updateUrl}`);
+                } else {
+                    window.prompt("Copie o link abaixo para enviar aos colaboradores:", updateUrl);
+                }
+            } catch (err) {
+                window.prompt("Copie o link abaixo para enviar aos colaboradores:", updateUrl);
+            }
+        });
+    }
+
     // Botão Limpar Todo o Banco de Dados
     const btnClearHistory = document.getElementById("btn-clear-history");
     if (btnClearHistory) {
@@ -1895,11 +2001,11 @@ function setupEventListeners() {
     const btnSearch = document.getElementById("btn-colaborador-search");
     const inputSearch = document.getElementById("colaborador-search-matricula");
 
-    const performSearch = async () => {
+    const performSearch = async (silent = false) => {
         if (!inputSearch) return;
         const matr = inputSearch.value.trim();
         if (!matr) {
-            alert("Por favor, digite uma matrícula.");
+            if (!silent) alert("Por favor, digite uma matrícula.");
             return;
         }
 
@@ -1970,27 +2076,38 @@ function setupEventListeners() {
             
             saveData();
             updateCardPreview();
-            alert(`✅ Cartão de ${record.nome} (Matr.: ${record.matricula}) carregado com sucesso!`);
+            if (!silent) {
+                alert(`✅ Cartão de ${record.nome} (Matr.: ${record.matricula}) carregado com sucesso!`);
+            }
         } else {
-            const lista = excelHistory
-                .map(r => `${r.matricula} (${r.nome})`)
-                .filter(Boolean);
-            const msgExtra = lista.length > 0
-                ? `\n\nMatrículas atualmente cadastradas:\n• ${lista.join("\n• ")}`
-                : `\n\nNenhum colaborador foi cadastrado ainda. Acesse a Área do Administrador para cadastrar ou importar sua planilha.`;
-            alert(`❌ Matrícula "${matr}" não encontrada no banco de dados.${msgExtra}`);
+            if (!silent) {
+                const lista = excelHistory
+                    .map(r => `${r.matricula} (${r.nome})`)
+                    .filter(Boolean);
+                const msgExtra = lista.length > 0
+                    ? `\n\nMatrículas atualmente cadastradas:\n• ${lista.join("\n• ")}`
+                    : `\n\nNenhum colaborador foi cadastrado ainda. Acesse a Área do Administrador para cadastrar ou importar sua planilha.`;
+                alert(`❌ Matrícula "${matr}" não encontrada no banco de dados.${msgExtra}`);
+            }
         }
     };
 
     if (btnSearch) {
-        btnSearch.addEventListener("click", performSearch);
+        btnSearch.addEventListener("click", () => performSearch(false));
     }
     if (inputSearch) {
         inputSearch.addEventListener("keypress", (e) => {
             if (e.key === "Enter") {
-                performSearch();
+                performSearch(false);
             }
         });
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlMatr = urlParams.get("matr");
+        if (urlMatr) {
+            inputSearch.value = urlMatr.trim();
+            performSearch(true);
+        }
     }
 
     // Navegação por Abas (Mobile)
