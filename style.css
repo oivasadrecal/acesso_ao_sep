@@ -1109,31 +1109,44 @@ body {
 
 .excel-table-scroll {
     width: 100%;
+    max-height: 495px;
+    overflow-y: auto;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background-color: #ffffff;
 }
 
 .excel-history-table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: 0.75rem;
     background-color: #ffffff;
-    border-radius: 6px;
-    overflow: hidden;
-    border: 1px solid #cbd5e1;
 }
 
 .excel-history-table th, 
 .excel-history-table td {
     padding: 6px 8px;
-    border: 1px solid #e2e8f0;
+    border-right: 1px solid #e2e8f0;
+    border-bottom: 1px solid #e2e8f0;
     text-align: left;
 }
 
+.excel-history-table th:last-child,
+.excel-history-table td:last-child {
+    border-right: none;
+}
+
 .excel-history-table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     background-color: #f1f5f9;
     color: #334155;
     font-weight: 700;
+    box-shadow: 0 1px 0 #cbd5e1;
 }
 
 .excel-history-table tbody tr:hover {
